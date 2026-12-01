@@ -3,6 +3,14 @@
 `smc3_scope` (the page) and `SMC3_R4` (the firmware) are versioned separately. The page works with older
 firmware too; the notes say which firmware a feature needs.
 
+## Page 2.9.10, firmware 2.2.2
+
+- **Back on WiFi by itself after a reset** (firmware 2.2.2): after the board's RESET button, an upload or the page's
+  Restart, the board restarts its WiFi chip before joining (with the USB connector on the main chip), so the chip
+  starts clean, as at power-up. The address scrolls 10 to 15 s after the reset and the page reconnects by itself.
+  A power-up is as before; with the connector on the WiFi chip nothing changes.
+- Page 2.9.10 has firmware 2.2.2 built in (the Electronics wizard, All firmware); the page itself is as 2.9.9.
+
 ## Page 2.9.9, firmware 2.2.1
 
 Quiet hold. Page 2.9.9 works with older firmware too; quiet hold needs 2.2.1.

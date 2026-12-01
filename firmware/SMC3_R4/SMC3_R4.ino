@@ -42,19 +42,19 @@
 //****************************************************************************************************************
 
 // ===============================================================================================================
-//  2.2.1: 2.2.0 plus quiet hold (run on a DC rig as 2.2.1b1).  The servo build (pulse + direction, SERVO_STEPDIR 1)
+//  2.2.2: 2.2.1 plus WiFi after a reset (run on a DC rig as 2.2.2b1).  The servo build (pulse + direction, SERVO_STEPDIR 1)
 //  and the Motion Shield's fan control haven't run on servo actuators or a built shield yet.  After flashing any build: first runs with nobody in the seat and the emergency stop in your hand.
 // ===============================================================================================================
 
 // 2.2.0b1: which motors this build drives.  0 = DC motors through H-bridges with a position sensor on each (SMC3, as
 // always).  1 = servo drives that take PULSE + DIRECTION (ball-screw actuators, SFX-100 style: AASD-15A and similar AC
 // servo drives, integrated servos) - no position sensors, the drive closes the loop.  The servo build is the same
-// sketch with this set to 1 (SMC3_R4_Servo_v2.2.1.ino); see "SERVO BUILD" below for pins and set-up.
+// sketch with this set to 1 (SMC3_R4_Servo_v2.2.2.ino); see "SERVO BUILD" below for pins and set-up.
 #ifndef SERVO_STEPDIR
 #define SERVO_STEPDIR  0
 #endif
 
-#define FW_VERSION     "2.2.1"         // shown in the USB boot banner; [ver] still answers 70 for SMC3Utils
+#define FW_VERSION     "2.2.2"         // shown in the USB boot banner; [ver] still answers 70 for SMC3Utils
 #define FW_VERSION_NUM 22              // reported by [rd!] so smc3_scope can check what it is talking to (1.9.x = 19, 2.0 = 20, 2.1 = 21)
 #define FW_BETA        0               // 1 = a beta: the matrix blinks a corner LED, the banner says BETA (2.2.0b1-b4)
 #if SERVO_STEPDIR
@@ -64,6 +64,17 @@
 #endif
 #define FW_CAPS        "SMC3CAPS:ota1,wifimem1,usbpage1,modreset2,nativeusb1,reboot1,idleanim1,imuinfo1,park1,recover1,drvsel1,boardpark1,fan1,quiet1" FW_CAPS_BUILD   // 1.9.2: what this build can do - smc3_scope looks for it in a .bin
 
+// v2.2.2:   WiFi after the RESET button (or an upload, or Restart); run on a rig as 2.2.2b1.  The board's
+//                reset restarts the main chip only; the WiFi chip keeps running with the old network sockets open,
+//                and the page reconnects to those within a second, before this sketch has started.  The new start
+//                then met a WiFi chip in the middle of the old session: its calls took seconds each, the loop
+//                crawled (the matrix looked dark, nothing reached the page) until the page left WiFi for the USB
+//                cable, which makes no WiFi calls.  Now, on a warm start (reset button, upload, Restart - not a
+//                power-up) with the USB connector on the main chip, setup() restarts the WiFi chip first
+//                (RestartModule(), as [kE1] has done since 1.9.7) instead of joining at once: the chip boots (5 s),
+//                answers the handshake, then the board joins and the address scrolls - about 10 to 15 s after the
+//                reset, and no "E9" on the matrix meanwhile.  A power-up is as before.  With the connector on the
+//                WiFi chip nothing changes (its restart would drop the USB port).
 // v2.2.1:   Quiet hold - against the ringing / scraping noise of DC motors holding a position that doesn't move (no
 //                game running, or a pause).  The noise is the hold loop: 4000 times a second the pot reading wobbles
 //                by a count, the error crosses the edge of the dead zone and the drive steps between "braked" and
@@ -785,6 +796,7 @@ unsigned long UsbPageMillis = 0;              // ... last [kU1]
 uint32_t     UsbPageStarts = 0;               // ... how often it was switched on (test / diagnostics)
 bool          ModuleRestartReq = false;        // 1.9.7: [kE1] asked for the USB/WiFi chip to restart (done in loop())
 unsigned long ModuleRestartAt = 0;             // when it last did (0 = never)
+bool          BootModuleReset = false;        // 2.2.2: setup() restarted the WiFi chip (a warm start) - joining
 uint16_t      ModuleRestarts = 0;
 bool          ModuleRestartUsb = false;        // 1.9.8: the request came over the USB cable (that link comes back first)
 uint8_t       ModemBackTenths = 0;             // 1.9.8: 0.1 s after the restart when the chip answered again (0 = not yet)
@@ -5163,7 +5175,10 @@ void CollectErrors(unsigned long now)
     if ((SensorFlags & 1) && !SensorFresh() && now > 8000) { ErrCodes[ErrN++] = 5; }
     if (UpdateFailed()) { ErrCodes[ErrN++] = 7; }   // 1.9.2: until the page clears it, or the next update
 #if ENABLE_WIFI
-    if (WifiText[0] == 'E') { ErrCodes[ErrN++] = (uint8_t)(WifiText[1] - '0'); }
+    // 2.2.2: not while the WiFi chip restarts after a warm start (up to 30 s) - that is not a problem yet
+    bool bootJoin = BootModuleReset && !WifiUp && ModuleRestartAt && (now - ModuleRestartAt) < 30000UL;
+    if (bootJoin) { }
+    else if (WifiText[0] == 'E') { ErrCodes[ErrN++] = (uint8_t)(WifiText[1] - '0'); }
     else if (!WifiUp) { ErrCodes[ErrN++] = 9; }
 #endif
 }
@@ -6101,11 +6116,23 @@ void setup()
     // 3b. WiFi - done before the motors are enabled because WiFi.begin() blocks for up to the timeout.
 #if ENABLE_WIFI
     ReadWifiMemory();                           // 1.9.2: the name and password it last joined with
-    bool wifiOk = ConnectWifi();
+    bool wifiOk = false;
+#ifdef R_SYSTEM
+    // 2.2.2: a warm start (reset button, upload, Restart) with the connector on the main chip: the WiFi chip kept
+    // running through the reset - restart it and join from loop() (ServiceNetwork), as after [kE1]
+    if ((ResetFlags[2] & 1) && UsbNative && WiFi.status() != WL_NO_MODULE)
+    {
+        RestartModule();
+        BootModuleReset = (ModuleRestartAt != 0);
+    }
+#endif
+    if (!BootModuleReset) { wifiOk = ConnectWifi(); }
     if (*UsbPort)                               // a terminal has the USB port open: print one text line
     {
-        UsbPrint(wifiOk ? "SMC3_R4 v" FW_VERSION " WiFi connected, IP " : "SMC3_R4 v" FW_VERSION " WiFi failed, code ");
-        UsbPrint(WifiText);
+        UsbPrint(wifiOk ? "SMC3_R4 v" FW_VERSION " WiFi connected, IP "
+                        : (BootModuleReset ? "SMC3_R4 v" FW_VERSION " WiFi chip restarted, joining"
+                                           : "SMC3_R4 v" FW_VERSION " WiFi failed, code "));
+        if (!BootModuleReset) { UsbPrint(WifiText); }
 #if FW_BETA
         UsbPrint(" BETA - not tested on a rig yet");
 #endif

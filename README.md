@@ -588,10 +588,10 @@ jack, which makes a steady 5 V for the board and the Hall sensors; on USB alone 
 signal picture and the whole rig show it, and the parts list buys one per board. The USB cable stays for SimHub.
 
 **Firmware for your design.** Under the verdict, the firmware box downloads the sketch for the design, named after
-it - `SMC3_R4_v2.2.1_MDDS30_25kHz`, for example: a sketch folder in a .zip with the starting values already set
+it - `SMC3_R4_v2.2.2_MDDS30_25kHz`, for example: a sketch folder in a .zip with the starting values already set
 (driver type, PWM frequency, the motion sensor switched on when the design has one) and a header saying what was
 changed. Unzip, open it in the Arduino IDE, add your WiFi name and password, Upload. Every sketch is made from the
-2.2.1 release; All firmware still lists 2.1.1.
+2.2.2 release; All firmware still lists 2.1.1.
 
 **All firmware** (here, and in Settings, Firmware update) opens a table of every sketch the page can make - the
 published sketches, a ready-made set-up for each driver and servo drive, and the drivers no SMC3 firmware drives -
@@ -1141,7 +1141,7 @@ board on network**).
 [latest release](https://github.com/winreboot/smc3-r4/releases/latest) and run
 
 ```sh
-python3 smc3_scope_v2.9.9.py --host 192.168.1.50 --bind 0.0.0.0 --web 8198
+python3 smc3_scope_v2.9.10.py --host 192.168.1.50 --bind 0.0.0.0 --web 8198
 ```
 
 (`py` instead of `python3` on Windows). `--bind 0.0.0.0` makes the page reachable from other devices; without it,
@@ -1258,6 +1258,7 @@ noise. To see what the diagnostics find, add a fault:
     the motor driver type as a setting (`[kD n]`); the servo build `SMC3_R4_Servo` for ball-screw actuators with AC
     servo drives; fan control for the Motion Shield (`[kv n]`, `[rdv]`).
   - 2.2.1: quiet hold - a calmer hold while a motor's target stands still (`[n on level]`, `[rdn]`).
+  - 2.2.2: back on WiFi by itself after the RESET button, an upload or Restart.
 
   See the [CHANGELOG](CHANGELOG.md).
 - New commands are documented in [docs/PROTOCOL.md](docs/PROTOCOL.md). They go over WiFi; USB stays plain SMC3
