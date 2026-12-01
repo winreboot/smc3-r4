@@ -893,6 +893,12 @@ auto-tune, Seat setup or the full check runs.
 firmware, a balloon on the header's **Settings** button says **Update**; it leads straight here. The header shows the
 page's version next to the board's firmware version.
 
+Since page 2.9.11 the header shows which one it is: a yellow mark on **fw** or **page** (hover for the version that
+is out). A click on the firmware mark opens Settings, Updates; a click on the page mark opens the Update page
+question at once.
+
+<img src="docs/img/update-marks_v2.9.11.png" width="740" alt="The header: yellow marks on fw and page when GitHub has a newer version">
+
 - **Update page** downloads the new page, checks it (GitHub's SHA-256, its version, that Python can read it) and
   restarts into it - the board isn't touched and settings stay. It's kept in the data folder, so it survives
   restarts and re-created Docker containers; **Go back to built-in** undoes it, and an update that doesn't start is
@@ -1141,7 +1147,7 @@ board on network**).
 [latest release](https://github.com/winreboot/smc3-r4/releases/latest) and run
 
 ```sh
-python3 smc3_scope_v2.9.10.py --host 192.168.1.50 --bind 0.0.0.0 --web 8198
+python3 smc3_scope_v2.9.11.py --host 192.168.1.50 --bind 0.0.0.0 --web 8198
 ```
 
 (`py` instead of `python3` on Windows). `--bind 0.0.0.0` makes the page reachable from other devices; without it,

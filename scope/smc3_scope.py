@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-smc3_scope v2.9.10 - live scope, tuner and auto-tuner for the SMC3_R4 motion controller (Arduino UNO R4 WiFi).
+smc3_scope v2.9.11 - live scope, tuner and auto-tuner for the SMC3_R4 motion controller (Arduino UNO R4 WiFi).
 
 Connects to the board's TCP telemetry port, keeps a rolling buffer of samples and serves a web page with live
 charts, a parameter editor (sends ordinary SMC3 commands back to the board), test signals and a per-motor
@@ -18,6 +18,12 @@ Every option can also come from the environment (Docker): SMC3_HOST, SMC3_PORT, 
 SMC3_DATA_DIR.  Settings changed in the page (board address, theme, auto-find) are saved to
 <data dir>/config.json and survive restarts and upgrades.  Standard-library Python 3.8+ only.
 
+v2.9.11 (firmware 2.2.2): updates, said clearly. The header no longer says "Update" for a moment after the board
+        connects: the page then knew only "2.2" from the board's data frames and took the release (2.2.2) for
+        newer. Now it shows the exact version the board last reported while this connection's own hasn't come,
+        judges updates only on an exact version, and keeps asking for it on a slow link. In the header the version
+        that has an update carries a yellow mark - "fw" or "page" - with what is out; a click on the firmware mark
+        opens Settings, Updates; a click on the page mark opens the Update page question right away.
 v2.9.10 (firmware 2.2.2): the board is back on WiFi by itself after its RESET button, an upload or Restart. Firmware
         2.2.2 restarts the WiFi chip on such a warm start (USB connector on the main chip) before it joins, so the
         chip starts clean as at power-up; the address scrolls 10 to 15 s after the reset. Firmware 2.2.2 is the
@@ -467,7 +473,7 @@ v1.4: settings dialog (board address, port, find-board scan, auto-find), day/nig
       fixed a thread race that made the page flash "not reachable".
 """
 
-VERSION = "2.9.10"
+VERSION = "2.9.11"
 
 import argparse
 import base64
@@ -803,13 +809,24 @@ class Board:
             return k                                     # (a 1.9.2+ board: every one of them reports its version)
         if k and k == guess:
             return k
+        if k and fw[1] >= 20 and vkey(k)[:2] == vkey(guess)[:2]:
+            return k                                     # 2.9.11: "2.2.2" rather than "2.2" until this connection says
         return guess
+
+    def fw_exact(self):
+        """2.9.11: is fw_label() an exact version (the board's own text, now or before), not the frame's "2.2"?"""
+        fw = self.fw_cache
+        if not fw:
+            return False
+        if self.fw_version or fw[1] < 19:
+            return True
+        return bool(self.fw_known) and self.fw_label() == self.fw_known
 
     def _ask_version(self, now):
         """1.9.2+ answers [rdu] with its version text; ask again (a few times) if this connection hasn't had it."""
-        if (self.fw_version or self.fwnum() < 19 or not self.diag or "wifi" not in self.diag or self.ver_asks >= 4
-                or now - self.connected_at < 6 or now - self.ver_ask_at < 3):
-            return
+        if (self.fw_version or self.fwnum() < 19 or not self.diag or "wifi" not in self.diag
+                or now - self.connected_at < 6 or now - self.ver_ask_at < (3 if self.ver_asks < 4 else 20)):
+            return                                       # 2.9.11: after four tries keep asking, every 20 s
         self.ver_asks += 1
         self.ver_ask_at = now
         self.send(b"[rdu]")
@@ -24295,6 +24312,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .pill{flex:1;display:flex;align-items:center;min-width:280px;height:46px;padding:0 6px;border:1px solid var(--chrome-line);border-radius:10px;background:#0c141d;overflow:hidden}
 .pill>span{padding:0 13px;font-size:13.5px;color:var(--chrome-dim);white-space:nowrap;border-left:1px solid var(--chrome-line)}
 .pill>span:first-child{border-left:0;color:var(--chrome-text);font-weight:600;display:flex;align-items:center;gap:9px}
+.pill .updhit{cursor:pointer;color:#f5b301}.pill .updmark{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:7px;border-radius:50%;background:#f5b301;color:#151515;font-weight:800;font-size:11px;line-height:1;vertical-align:1px}
 .pill .bad{color:#ff5757}.pill .ok{color:#4ade6a}.pill .mheld{color:#f8a646}
 /* 2.8.1: WiFi / USB cable switch */
 .lnk{display:flex;align-items:center;gap:9px;flex:none;height:46px;padding:0 14px;border:1px solid var(--chrome-line);border-radius:10px;background:#0c141d;font-size:13.5px;color:var(--chrome-dim);user-select:none;-webkit-user-select:none}
@@ -27505,6 +27523,8 @@ async function usbDrop(){if(wsPort){await wsRelease();toast('Back to WiFi: the p
  if(r.ok===false&&r.error){toast(esc(r.error)+' Back to WiFi after that.',true);$('usb_drop').disabled=false;}else toast('Back to WiFi: the bridge window says so too.');}catch(e){$('usb_drop').disabled=false;}}
 async function usbCopy(src,btn){const b=$(btn||'usb_copy'),ok=await copyText($(src||'usb_cmd').textContent);
  b.textContent=ok?'Copied':'Copy failed';clearTimeout(usbCopy.h);usbCopy.h=setTimeout(()=>b.textContent='Copy',1800);if(!ok)toast('The browser didn\'t allow copying - select the line and copy it by hand.',true);}
+function updFwGo(){location.hash='#settings';updGo();}
+async function updPageGo(){location.hash='#settings';updGo();await updLoad();updAsk();}
 function updGo(){setTimeout(()=>{const c=$('updcard');if(c)c.scrollIntoView({behavior:'smooth',block:'start'});},80);}
 function updShow(r){upSt=r;const p=r.page||{},f=r.fw||{},rel=r.release,idle=r.state==='idle';let cls,h;
  if(p.newer){cls='warn';h=`Page <b>v${esc(p.latest)}</b> is out - this is v${esc(p.running)}.`+(p.dropped?' <span class="muted">Not used now: you went back from it, or it didn\'t start.</span>':'');}
@@ -27514,7 +27534,7 @@ function updShow(r){upSt=r;const p=r.page||{},f=r.fw||{},rel=r.release,idle=r.st
  $('up_page').innerHTML=`<i class="dot ${cls}"></i><span>${h}</span>`;
  if(f.latest){if(f.newer===true){cls='warn';h=`Firmware <b>${esc(f.latest)}</b> is out - the board runs ${esc(f.board)}.`;}
   else if(f.newer===false){cls='on';h=`Firmware ${esc(f.board)} on the board - `+(vgt(f.board,f.latest)?`newer than the release (${esc(f.latest)}).`:'the newest.');}
-  else{cls='';h=`Newest firmware: <b>${esc(f.latest)}</b> <span class="muted">(the board isn't connected, so its version isn't known)</span>`;}}
+  else{cls='';h=`Newest firmware: <b>${esc(f.latest)}</b> <span class="muted">(the board's version isn't known yet)</span>`;}}
  else{cls='';h=rel?'The newest release has no firmware file.':'Firmware: not checked yet.';}
  $('up_fw').innerHTML=`<i class="dot ${cls}"></i><span>${h}</span>`;
  $('up_go').hidden=!p.newer;$('up_go').textContent='Update page to v'+(p.latest||'');$('up_go').disabled=!idle;
@@ -27879,11 +27899,12 @@ let linkK='wifi',usbSt=null;
 function updateStatus(j){const s=data[data.length-1];const fresh_inc=watch.newest>seenInc();
  let h=connected?'<span data-k="st_conn"><i class="dot on"></i>Board Connected</span>'+(man.active?'<span class="mheld" data-k="st_held">Page has the seat</span>':''):`<span data-k="st_conn"><i class="dot off"></i>Not connected <span class="muted" style="font-weight:400">(${esc(j.host||'no address set')})</span></span>`;
  linkK=(j.link||{}).kind||'wifi';lnkShow(j.link||{});
- if(j.fw)h+=`<span data-k="st_fw">fw v${esc(j.fw)}</span>`;
+ const upH=j.upd||{};
+ if(j.fw)h+=upH.fw?`<span class="updhit" title="Firmware ${esc(upH.fw)} is out on GitHub - click for Settings, Updates" onclick="updFwGo()">fw v${esc(j.fw)}<b class="updmark">!</b></span>`:`<span data-k="st_fw">fw v${esc(j.fw)}</span>`;
  servoFw=j.servo===true;srvUi();
  if(connected&&/\db\d+$/.test(j.fw||'')){h+=`<span class="betafw" data-k="st_beta" onclick="betaShow()"><i></i>BETA${servoFw?' servo':''}</span>`;betaOnce(j.fw);}
  rebootFw=j.fw||'';const rb=$('rebootBtn');if(rb){const can=connected&&!vgt('2.0b2',rebootFw);rb.disabled=!connected||tuneRunning;rb.classList.toggle('old',connected&&!can);}
- h+='<span data-k="st_page">page v__VERSION__</span>';
+ h+=upH.page?`<span class="updhit" title="Page v${esc(upH.page)} is out on GitHub - click to update the page" onclick="updPageGo()">page v__VERSION__<b class="updmark">!</b></span>`:'<span data-k="st_page">page v__VERSION__</span>';
  if(s&&connected){h+=`<span data-k="st_isr">ISR max ${s.isr} µs</span><span data-k="st_div">Fpid/${s.div}</span>`+(s.low?'<span class="bad" data-k="st_low">LOW POWER</span>':'<span class="ok" data-k="st_full">Full power</span>');
   if(s.roll!=null)h+=`<span data-k="seatchart">Seat ${s.roll.toFixed(1)}° / ${s.pitch.toFixed(1)}°</span>`;}
  if(j.scanning)h+='<span>searching for the board…</span>';
@@ -30733,8 +30754,8 @@ def main():
         fw = board.fw_cache
         if not fw or not board.connected:
             return None
-        if not board.fw_version and not board.fw_known and fw[1] >= 19 and time.time() - board.connected_at < 6:
-            return None                                  # 1.9.2+ sends its exact version a moment after connecting
+        if not board.fw_exact():
+            return None                                  # 2.9.11: only "2.2" so far - no update verdict on that
         return board.fw_label()
     Handler.upd = Updater(cfg, events, args.data, board_fw, busy_update, prepare_update,
                           servo_fn=lambda: bool(board.connected and board.is_servo()))

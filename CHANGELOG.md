@@ -3,6 +3,19 @@
 `smc3_scope` (the page) and `SMC3_R4` (the firmware) are versioned separately. The page works with older
 firmware too; the notes say which firmware a feature needs.
 
+## Page 2.9.11
+
+A page release; firmware stays 2.2.2.
+
+- **The header shows what has an update**: a yellow mark on **fw** or **page** (or both), with the version that is
+  out when you hover. A click on the firmware mark opens Settings, Updates; a click on the page mark opens the
+  Update page question at once.
+- **The firmware version is right from the first second**: after connecting, the page shows the exact version the
+  board last reported (2.2.2, not 2.2) until this connection's own arrives, judges updates only on an exact version,
+  and keeps asking for it on a slow link.
+
+<img src="docs/img/update-marks_v2.9.11.png" width="740" alt="The header: yellow marks on fw and page when GitHub has a newer version">
+
 ## Page 2.9.10, firmware 2.2.2
 
 - **Back on WiFi by itself after a reset** (firmware 2.2.2): after the board's RESET button, an upload or the page's
