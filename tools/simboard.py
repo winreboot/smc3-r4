@@ -97,6 +97,8 @@ the same position) for the set time, and from a park button on D8; [kb n] settin
   [zs2] over TCP       the fake SimHub sends one still position (a menu, a paused game); [zs1] moving, [zs0] off
   [zb 1] / [zb 0]      press / release the park button (simulator only)
 
+Quiet hold (firmware 2.2.1, --fw221): [n on level] and [rdn] - the setting only; the simulated motors don't ring.
+
 The Motion Shield's fan (firmware 2.2.0b3, --fw223 --fan): the board runs a 4-pin fan from the board temperature;
 [kv n] settings, [rdv] "SM3V".  The board warms with the motors' work and cools with the fan's air.
   --fan-kind K         pwm (default), stuck (doesn't turn), 3pin (no speed control), 2pin (no speed signal)
@@ -139,6 +141,7 @@ ap.add_argument("--servo-broken", type=int, default=0, help="servo build: motor 
 ap.add_argument("--servo-wrongdir", type=int, default=0, help="servo build: motor M's drive turns the other way (Pn097)")
 ap.add_argument("--servo-start", type=float, default=2500, help="servo build: where the actuators are at power-up (pulses)")
 ap.add_argument("--fw2200", action="store_true", help="firmware 2.2.0: the release of 2.2.0b4 (no beta marks)")
+ap.add_argument("--fw221", action="store_true", help="firmware 2.2.1: 2.2.0 + quiet hold ([n on level], [rdn]; on, medium at start)")
 ap.add_argument("--fw224", action="store_true", help="firmware 2.2.0b4: 2.2.0b3 + coming back from the end stops with a noisy pot (switched on within 24 counts of an end stop counts too; back = 16 counts inside for 0.25 s)")
 ap.add_argument("--fw223", action="store_true", help="firmware 2.2.0b3: 2.2.0b2 + the Motion Shield's fan ([kv], [rdv] SM3V); with --fan the shield is there")
 ap.add_argument("--fan", action="store_true", help="2.2.0b3: the Motion Shield is there - its fan chip and the board's temperature")
@@ -295,6 +298,9 @@ if args.fw224 and args.fw >= 19:
     FW["ver"] = "2.2.0b4"
 if args.fw2200 and args.fw >= 19:
     FW["ver"] = "2.2.0"
+if args.fw221 and args.fw >= 19:
+    FW["ver"] = "2.2.1"
+QUIET = [1, 2]                           # firmware 2.2.1: quiet hold on, level (1 soft, 2 medium, 3 strong)
 
 
 def _vt(v):
@@ -2136,6 +2142,9 @@ def handle_cmd(c, a, b, out, cl=None):
             VREG[0] = w - 65536 if w >= 32768 else w
         elif c == "~" and 1 <= a <= 40 and 1 <= b <= 40:
             FREQ[0], FREQ[1] = a, b
+        elif c == "n" and args.fw221:                # 2.2.1: quiet hold on / off, level (0 = keep)
+            QUIET[0] = 1 if a else 0
+            if 1 <= b <= 3: QUIET[1] = b
         elif c == "k" and a == ord("O") and native_fw() and cl is not None:   # 2.0: who gets the USB connector
             n = b - ord("0") if ord("0") <= b <= ord("2") else b
             if n in (0, 1, 2):
@@ -2318,6 +2327,7 @@ def handle_cmd(c, a, b, out, cl=None):
             elif k in "VWX": ch = C["VWX".index(k)]; out.append(reply2(k, ch.dz, ch.pwmrev))
             elif k == "Y": out.append(reply2("Y", 16 + sum((1 << i) for i, ch in enumerate(C) if ch.disabled), 0))
             elif k == "~": out.append(reply2("~", FREQ[0], FREQ[1]))
+            elif k == "n" and args.fw221: out.append(reply2("n", 0 if servo_fw() else QUIET[0], QUIET[1]))
             elif k == "q" and servo_fw(): out.append(reply2("q", servo_state_byte(), SERVO["fault"] | (SERVO["want"] << 3)))
             elif k == "p" and servo_fw(): out.append(replyw("p", SERVO["travel"]))
             elif k == "g" and servo_fw(): out.append(replyw("g", SERVO["accel"]))

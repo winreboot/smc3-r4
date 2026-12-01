@@ -42,20 +42,19 @@
 //****************************************************************************************************************
 
 // ===============================================================================================================
-//  2.2.0: the release of the 2.2.0 betas (b1-b4), checked on the PC against a model of the board.  The servo build
-//  (pulse + direction, SERVO_STEPDIR 1) and the Motion Shield's fan control haven't run on servo actuators or a built
-//  shield yet.  After flashing any build: first runs with nobody in the seat and the emergency stop in your hand.
+//  2.2.1: 2.2.0 plus quiet hold (run on a DC rig as 2.2.1b1).  The servo build (pulse + direction, SERVO_STEPDIR 1)
+//  and the Motion Shield's fan control haven't run on servo actuators or a built shield yet.  After flashing any build: first runs with nobody in the seat and the emergency stop in your hand.
 // ===============================================================================================================
 
 // 2.2.0b1: which motors this build drives.  0 = DC motors through H-bridges with a position sensor on each (SMC3, as
 // always).  1 = servo drives that take PULSE + DIRECTION (ball-screw actuators, SFX-100 style: AASD-15A and similar AC
 // servo drives, integrated servos) - no position sensors, the drive closes the loop.  The servo build is the same
-// sketch with this set to 1 (SMC3_R4_Servo_v2.2.0.ino); see "SERVO BUILD" below for pins and set-up.
+// sketch with this set to 1 (SMC3_R4_Servo_v2.2.1.ino); see "SERVO BUILD" below for pins and set-up.
 #ifndef SERVO_STEPDIR
 #define SERVO_STEPDIR  1               // SMC3_R4_Servo: this file is the servo build (pulse + direction)
 #endif
 
-#define FW_VERSION     "2.2.0"         // shown in the USB boot banner; [ver] still answers 70 for SMC3Utils
+#define FW_VERSION     "2.2.1"         // shown in the USB boot banner; [ver] still answers 70 for SMC3Utils
 #define FW_VERSION_NUM 22              // reported by [rd!] so smc3_scope can check what it is talking to (1.9.x = 19, 2.0 = 20, 2.1 = 21)
 #define FW_BETA        0               // 1 = a beta: the matrix blinks a corner LED, the banner says BETA (2.2.0b1-b4)
 #if SERVO_STEPDIR
@@ -63,8 +62,28 @@
 #else
 #define FW_CAPS_BUILD  ""
 #endif
-#define FW_CAPS        "SMC3CAPS:ota1,wifimem1,usbpage1,modreset2,nativeusb1,reboot1,idleanim1,imuinfo1,park1,recover1,drvsel1,boardpark1,fan1" FW_CAPS_BUILD   // 1.9.2: what this build can do - smc3_scope looks for it in a .bin
+#define FW_CAPS        "SMC3CAPS:ota1,wifimem1,usbpage1,modreset2,nativeusb1,reboot1,idleanim1,imuinfo1,park1,recover1,drvsel1,boardpark1,fan1,quiet1" FW_CAPS_BUILD   // 1.9.2: what this build can do - smc3_scope looks for it in a .bin
 
+// v2.2.1:   Quiet hold - against the ringing / scraping noise of DC motors holding a position that doesn't move (no
+//                game running, or a pause).  The noise is the hold loop: 4000 times a second the pot reading wobbles
+//                by a count, the error crosses the edge of the dead zone and the drive steps between "braked" and
+//                "PWMmin + P" - or, with dead zone 0, between +PWMmin and -PWMmin - and the motor winding and gearbox
+//                ring at a few kHz.  ON BY DEFAULT, level 2 (medium).  Only once a motor's target has stood still
+//                (within 2 counts) for 0.2 s:
+//                  1. two-edge dead zone: the motor is braked once it is within the dead zone (at least 1 count) of
+//                     its target and stays braked until it is 1-3 counts further out, judged on the position
+//                     averaged over about 4 ms - no more chatter on the edge from the pot's noise;
+//                  2. PWMmin fades in over the first 2-6 counts outside the zone instead of stepping in at once;
+//                  3. the drive is smoothed (low-pass 640 / 210 / 90 Hz for level 1 / 2 / 3) - no single-tick kicks.
+//                The moment the target moves more than 2 counts (SimHub, the page, park, soft start) all three are
+//                gone within one control tick (1/4000 s) - motion cues are not touched.  The price: at rest the seat
+//                may sit up to (dead zone or 1) + level counts off its target (of 1023) instead of dead zone counts,
+//                and gives a few counts more to a steady push.  Off = exactly as 2.2.0.  Not in the servo build (the
+//                drive holds there; it answers [rdn] with 0).
+//                [n on level]  on 0/1, level 1 soft, 2 medium, 3 strong (0 = keep) - saved at once in EEPROM 212-214;
+//                [rdn] reads both back.  smc3_scope 2.9.9: Settings, Quiet hold.  Run on a DC rig as 2.2.1b1 (IBT-2
+//                bridges, wheelchair motors, Hall sensors): soft still faintly audible, medium and strong all but
+//                silent; in recordings the 3.4 kHz tone fell by about 25 dB at medium.
 // v2.2.0:   the release of 2.2.0b1-b4 (everything below from 2.1.2b1 on), without the beta marker: the motor driver type
 //                as a setting, the servo build, park on the board with a park button and its light, the Motion
 //                Shield's fan, and coming back from the end stops with a noisy pot.  Nothing else changed from 2.2.0b4.
@@ -576,6 +595,21 @@ volatile int  Feedback_q[NUM_MOTORS] = {512 << POS_SHIFT, 512 << POS_SHIFT, 512 
 volatile int  Goal_q[NUM_MOTORS]     = {512 << POS_SHIFT, 512 << POS_SHIFT, 512 << POS_SHIFT};  // smoothed target, Q4
 volatile int  PWMout_q[NUM_MOTORS]   = {0, 0, 0};              // drive magnitude incl. PWMmin, Q4 PWM units (0..4080)
 volatile int  PWMpid_q[NUM_MOTORS]   = {0, 0, 0};              // raw signed PID output before PWMmin (telemetry only)
+
+// 2.2.1: quiet hold [n on level] - see the notes at the top.  EEPROM 212 = 0x9C "valid", 213 = on, 214 = level.
+#define QH_EE          212
+#define QH_MOVE_Q      (2 << POS_SHIFT)                        // the target "moves" when it leaves this window
+#define QH_REST_MS     200                                     // ... and "rests" after this long inside it
+#define QH_IN_Q        (1 << POS_SHIFT)                        // inner edge at least 1 count (dead zone 0)
+volatile uint8_t  QuietHold  = 1;                              // 1 on (the default), 0 off (as 2.2.0)
+volatile uint8_t  QuietLevel = 2;                              // 1 soft, 2 medium, 3 strong
+int       QhRef_q[NUM_MOTORS]  = {0, 0, 0};                    // where the target stood when it last moved
+uint16_t  QhStill[NUM_MOTORS]  = {0, 0, 0};                    // control ticks it has stood still
+uint8_t   QhRest[NUM_MOTORS]   = {0, 0, 0};                    // 1 = at rest: the quiet rules apply
+uint8_t   QhHeld[NUM_MOTORS]   = {0, 0, 0};                    // 1 = braked inside the two-edge dead zone
+long      QhOutAcc[NUM_MOTORS] = {0, 0, 0};                    // smoothed PID output, Q4 << 8
+long      QhErrAcc[NUM_MOTORS] = {0, 0, 0};                    // smoothed error (target - position), Q4 << 8
+
 long          GoalAcc[NUM_MOTORS]    = {0, 0, 0};              // smoothing accumulators, Q4 << 8 (= Q12)
 long          SlewStepQ12 = 0;                                 // max goal change per PID cycle, Q12 (0 = none)
 volatile uint8_t  SmoothShift = TARGET_SMOOTH_SHIFT;           // run-time smoothing (0-8)
@@ -1647,13 +1681,33 @@ static inline int SmoothTarget(uint8_t m, int target10)
 //    PID (positions in Q4, output in Q4 PWM units, same gains/scaling as SMC3_smooth.ino)
 //****************************************************************************************************************
 
+// 2.2.1: quiet hold - is this motor's target at rest?  Called every control tick, before the PID.
+static inline void QuietTrack(uint8_t m, int goal_q)
+{
+    int d = goal_q - QhRef_q[m];
+    if (d < 0) { d = -d; }
+    if (!QuietHold || d > QH_MOVE_Q || Disable[m] || SoftStart[m] || OutBack[m] || (ParkMask & (1 << m)))
+    {
+        QhRef_q[m] = goal_q; QhStill[m] = 0; QhRest[m] = 0; QhHeld[m] = 0;   // moving: everything as before
+        return;
+    }
+    uint16_t need = (uint16_t)((long)QH_REST_MS * (PID_RATE_HZ / 1000) / (PIDProcessDivider > 0 ? PIDProcessDivider : 1));
+    if (QhStill[m] < need) { QhStill[m]++; return; }
+    if (!QhRest[m])
+    {
+        QhRest[m] = 1; QhHeld[m] = 0;
+        QhOutAcc[m] = (long)PWMpid_q[m] * 256;                 // the smoothing starts from the drive of this moment
+        QhErrAcc[m] = (long)(goal_q - Feedback_q[m]) * 256;    // ... and from the error of this moment
+    }
+}
+
 static inline int CalcMotorPID(uint8_t m, int goal_q, int fb_q)
 {
     int Error = goal_q - fb_q;
     int dz_q = DeadZone[m] << POS_SHIFT;
     int64_t pTerm = (int64_t)Kp_x100[m] * Error;
 
-    if ((Error <= dz_q && Error >= -dz_q) || PidIntegralLimit[m] == 0)
+    if ((Error <= dz_q && Error >= -dz_q) || PidIntegralLimit[m] == 0 || QhHeld[m])   // 2.2.1: or held (quiet hold)
     {
         PidCumError[m] = 0;
     }
@@ -1716,6 +1770,30 @@ static inline void SetOutputsMotor(uint8_t m)
     }
     bool rev = (PWMrev[m] != 0) && !(ParkMask & (1 << m)) &&     // 2.1.1: not while parking
                (!SoftStart[m] || (fb > clipMax_q && goal < clipMax_q - lagQ) || (fb < clipMin_q && goal > clipMin_q + lagQ));
+    if (QhRest[m])                                  // 2.2.1: quiet hold - the target is at rest (never set when off)
+    {
+        QhErrAcc[m] += (((long)(goal - fb) * 256) - QhErrAcc[m]) >> 4;   // the pot's noise averaged out (about 4 ms)
+        int ae = (int)(QhErrAcc[m] / 256);
+        if (ae < 0) { ae = -ae; }
+        int in_q = (dz_q > QH_IN_Q) ? dz_q : QH_IN_Q;
+        uint8_t lvl = QuietLevel;
+        if (QhHeld[m]) { if (ae > in_q + ((int)lvl << POS_SHIFT)) { QhHeld[m] = 0; QhOutAcc[m] = 0; } }   // out again: from 0
+        else if (ae <= in_q) { QhHeld[m] = 1; }
+        if (QhHeld[m])
+        {
+            dz_q = 16383 << POS_SHIFT;              // inside: the "brake" branch below
+        }
+        else
+        {
+            dz_q = -1;                              // outside: the "drive" branch below, softened
+            int span = ((int)lvl * 2) << POS_SHIFT; // PWMmin fades in over 2 / 4 / 6 counts
+            int x = ae - in_q;
+            if (x < 0) { x = 0; }
+            if (x < span) { offset_q = (int)(((long)offset_q * x) / span); }
+            QhOutAcc[m] += (((long)out * 256) - QhOutAcc[m]) >> lvl;
+            out = (int)(QhOutAcc[m] / 256);
+        }
+    }
     if (DriverType == DRV_PWMDIR)                   // 2.1.2: a setting (was #ifdef MODE1)
     {
         if ((fb > clipMax_q) && rev)
@@ -1913,6 +1991,7 @@ void PidIsr(timer_callback_args_t *p_args)
             DisableMotor(m);
         }
 
+        QuietTrack(m, Goal_q[m]);                // 2.2.1: quiet hold - at rest?
         PWMout_q[m] = CalcMotorPID(m, Goal_q[m], fb);
         PWMpid_q[m] = PWMout_q[m];
 
@@ -2155,6 +2234,22 @@ void WriteSoftStart()
 {
     EEPromPut16(SOFT_EE + 1, (int16_t)SoftRate);
     EEPROM.update(SOFT_EE, 0xB5);
+}
+
+// 2.2.1: quiet hold in EEPROM 212-214: 212 = 0x9C "valid", 213 = on, 214 = level.
+void WriteQuietHold()
+{
+    EEPROM.update(QH_EE + 1, QuietHold);
+    EEPROM.update(QH_EE + 2, QuietLevel);
+    EEPROM.update(QH_EE, 0x9C);
+}
+
+void ReadQuietHold()
+{
+    if (EEPROM.read(QH_EE) != 0x9C) { return; }     // never set: on, medium
+    uint8_t lv = EEPROM.read(QH_EE + 2);
+    if (lv >= 1 && lv <= 3) { QuietLevel = lv; }
+    QuietHold = EEPROM.read(QH_EE + 1) ? 1 : 0;
 }
 
 void ReadSoftStart()
@@ -3523,6 +3618,7 @@ void ParseCommand(const unsigned int *buf, uint8_t source)
                         break;
                     }
                     case 'f': SendTwoValues('f', SmoothShift, MaxRate / 100); break;   // 1.6: smoothing, max speed
+                    case 'n': SendTwoValues('n', SERVO_STEPDIR ? 0 : QuietHold, QuietLevel); break;   // 2.2.1: quiet hold on, level
                     case '!': SendTwoValues('!', BuildFlags(), FW_VERSION_NUM); break; // 1.4: build flags + version
 #if SERVO_STEPDIR
                     case 'q': SendTwoValues('q', ServoStateByte(), HomeFault | (HomeWant << 3)); break;   // 2.2: servo state
@@ -3567,6 +3663,11 @@ void ParseCommand(const unsigned int *buf, uint8_t source)
         case 'X': DeadZone[2] = b1; PWMrev[2] = b2; break;
         case 'Z': PIDProcessDivider = constrain((int)b1, 1, 10); UpdateSmoothingRate(); break;
         case 'f': SmoothShift = (uint8_t)((b1 > 8) ? 8 : b1); MaxRate = b2 * 100; UpdateSmoothingRate(); break;   // 1.6
+        case 'n':                                                // 2.2.1: quiet hold on / off, level - saved at once
+            if (b2 >= 1 && b2 <= 3) { QuietLevel = (uint8_t)b2; }
+            QuietHold = b1 ? 1 : 0;
+            WriteQuietHold();
+            break;
         case '~':
             if (b1 >= 1 && b1 <= 100) { Timer1FreqkHz = b1; }
             if (b2 >= 1 && b2 <= 100) { Timer2FreqkHz = b2; }
@@ -5952,6 +6053,7 @@ void setup()
     ReadSeatSetup();                            // 1.9: level trim and limits (needs the two above)
     ReadSoftStart();                            // 1.9.1: soft-start speed
     ReadDriverType();                           // 2.1.2: IBT-2 or PWM + direction
+    ReadQuietHold();                            // 2.2.1: quiet hold on / off and its level
     ReadBoardPark();                            // 2.2.0b2: park on the board (and the button's pins)
     ReadFanSettings();                          // 2.2.0b3: the Motion Shield's fan - found, and a first speed, before
     FanBegin();                                 //   WiFi (whose connect takes seconds)

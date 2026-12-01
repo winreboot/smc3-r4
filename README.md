@@ -35,6 +35,8 @@ The page lets you:
 - **let the board park the seat itself** (firmware 2.2.0) when the game stops sending motion, or from a **park
   button** on the rig with its own light - it rises evenly as soon as the game moves again
   ([Park on the board and the park button](#park-on-the-board-and-the-park-button));
+- **hold the seat quietly** (firmware 2.2.1): DC motors that ring and scrape while the seat stands still go all but
+  silent, and motion stays exactly as it was ([Quiet hold](#quiet-hold));
 - **watch motion presets in the 3D view** - wave, twist, heave, corner, an airliner landing and a lap of a circuit -
   while the real seat moves ([Motion presets](#motion-presets));
 - **centre the pots**: with the seat level, the page tells you which way to move each pot's belt, and how many
@@ -586,10 +588,10 @@ jack, which makes a steady 5 V for the board and the Hall sensors; on USB alone 
 signal picture and the whole rig show it, and the parts list buys one per board. The USB cable stays for SimHub.
 
 **Firmware for your design.** Under the verdict, the firmware box downloads the sketch for the design, named after
-it - `SMC3_R4_v2.2.0_MDDS30_25kHz`, for example: a sketch folder in a .zip with the starting values already set
+it - `SMC3_R4_v2.2.1_MDDS30_25kHz`, for example: a sketch folder in a .zip with the starting values already set
 (driver type, PWM frequency, the motion sensor switched on when the design has one) and a header saying what was
 changed. Unzip, open it in the Arduino IDE, add your WiFi name and password, Upload. Every sketch is made from the
-2.2.0 release; All firmware still lists 2.1.1.
+2.2.1 release; All firmware still lists 2.1.1.
 
 **All firmware** (here, and in Settings, Firmware update) opens a table of every sketch the page can make - the
 published sketches, a ready-made set-up for each driver and servo drive, and the drivers no SMC3 firmware drives -
@@ -860,6 +862,19 @@ board runs the servo build: the stroke, ball-screw lead and pulses per turn, the
 bottom, or on home switches), the servo-on level, an emergency-stop contact on A3, reverse per actuator, and **Home
 again** with the motors off.
 
+#### Quiet hold
+
+Page 2.9.9, firmware 2.2.1. DC motors holding a seat that doesn't move - no game running, or a pause - tend to ring
+and scrape, a sound like a spoon over dishes, from the motor and the gearbox. It isn't the PWM: the position reading
+wobbles by a count, the error crosses the edge of the dead zone, and 4000 times a second the drive steps between
+braked and PWMmin. With quiet hold, once a motor's target has stood still for 0.2 s the board holds it more calmly -
+a two-edge dead zone, PWMmin fading in, a smoothed drive - and the moment the target moves it drives as always, so
+motion cues don't change. **Off / Soft / Medium / Strong**; Medium is how it comes. The card shows what the board
+has; a press takes effect at once and the board keeps it. At rest the seat may sit a count or two further off its
+target and gives a little more to a push; if it ever hunts slowly, go one level down.
+
+<img src="docs/img/quiet-hold_v2.9.9.png" width="740" alt="Settings, Quiet hold: Off, Soft, Medium (on) and Strong">
+
 **Fan** (page 2.9.8, firmware 2.2.0), for the Motion Shield - a controller board for the UNO R4 that is still in the
 works, with a 4-pin PC fan header: the board runs the fan itself from its temperature. **Quiet** (a slow built-in
 curve), **Smart** (your curve, and faster early while the motors work hard), **My curve** (five points you drag),
@@ -1126,7 +1141,7 @@ board on network**).
 [latest release](https://github.com/winreboot/smc3-r4/releases/latest) and run
 
 ```sh
-python3 smc3_scope_v2.9.8.py --host 192.168.1.50 --bind 0.0.0.0 --web 8198
+python3 smc3_scope_v2.9.9.py --host 192.168.1.50 --bind 0.0.0.0 --web 8198
 ```
 
 (`py` instead of `python3` on Windows). `--bind 0.0.0.0` makes the page reachable from other devices; without it,
@@ -1206,6 +1221,7 @@ noise. To see what the diagnostics find, add a fault:
 | `--pot-crackle 2:3` | motor 2's pot crackles about 3 times a second (bursts the glitch filter can't catch) |
 | `--supply-sag 2.5` | a weak shared motor supply: every motor gets less drive when they all pull at once |
 | `--fw211` | firmware 2.1.1: park mode, coming back up from past an end stop, the board's sensor link report |
+| `--fw221` | firmware 2.2.1: quiet hold's setting (`[n on level]`, `[rdn]`); with `--fw224` everything of 2.2.0 too |
 | `--fw2200` | firmware 2.2.0: park on the board (`--bp-auto 10`, `--bp-pos 150,150,512` to start with settings), the driver type setting, the end-stop rules of 2.2.0; `--servo` the servo build; `--fan` the Motion Shield with its fan |
 | `--deg-per-count 0.0056` | how much the lifts tilt the seat (default 0.03; real rigs 0.005-0.01) |
 | `--pot-offset 1:-60` | motor 1's pot belt sits 60 counts round (for Centre the pots); `--tooth 37`: counts per belt tooth |
@@ -1241,6 +1257,7 @@ noise. To see what the diagnostics find, add a fault:
     (`[kb n]`, `[rdk]`); a motor switched on at or just inside its end stop comes back without the end stop tripping;
     the motor driver type as a setting (`[kD n]`); the servo build `SMC3_R4_Servo` for ball-screw actuators with AC
     servo drives; fan control for the Motion Shield (`[kv n]`, `[rdv]`).
+  - 2.2.1: quiet hold - a calmer hold while a motor's target stands still (`[n on level]`, `[rdn]`).
 
   See the [CHANGELOG](CHANGELOG.md).
 - New commands are documented in [docs/PROTOCOL.md](docs/PROTOCOL.md). They go over WiFi; USB stays plain SMC3

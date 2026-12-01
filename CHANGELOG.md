@@ -3,6 +3,30 @@
 `smc3_scope` (the page) and `SMC3_R4` (the firmware) are versioned separately. The page works with older
 firmware too; the notes say which firmware a feature needs.
 
+## Page 2.9.9, firmware 2.2.1
+
+Quiet hold. Page 2.9.9 works with older firmware too; quiet hold needs 2.2.1.
+
+- **Quiet hold** (firmware 2.2.1): DC motors holding a seat that doesn't move - no game running, or a pause - tend to
+  ring and scrape, a sound like a spoon over dishes. It is the hold loop: the position reading wobbles by a count,
+  the error crosses the edge of the dead zone and 4000 times a second the drive steps between braked and PWMmin (or,
+  with dead zone 0, between pushing one way and the other). Once a motor's target has stood still (within 2 counts)
+  for 0.2 s, the board now holds it more calmly:
+  - a **two-edge dead zone**: braked once within the dead zone (at least 1 count) of the target, and braked until it
+    is 1-3 counts further out, judged on the position averaged over 4 ms;
+  - **PWMmin fades in** over the first 2-6 counts outside that zone;
+  - the **drive is smoothed** (low-pass 640 / 210 / 90 Hz).
+
+  The moment the target moves more than 2 counts (SimHub, the page, Park, soft start) all of it is gone within one
+  control tick, so motion is exactly as before. **On by default, Medium.** At rest the seat may sit up to (dead zone
+  or 1) + level counts off its target and gives a few counts more to a steady push; Off is the hold of 2.2.0.
+- **Settings, Quiet hold** (page 2.9.9): Off / Soft / Medium / Strong, shown as the board has it; a press takes effect
+  at once and the board keeps it. Help, Quiet hold, explains it. The servo build has none (the drives hold there).
+- On the rig it was made for (wheelchair motors, IBT-2 bridges, Hall sensors), Medium and Strong were all but silent;
+  in recordings the loudest tone fell by about 25 dB at Medium.
+- `[n on level]`, `[rdn]`, EEPROM 212-214; `GET` / `POST /board/quiet`. The simulator: `--fw221`.
+- Firmware 2.2.1 is 2.2.0 plus quiet hold; the Electronics wizard and All firmware make every sketch from it.
+
 ## Page 2.9.8, firmware 2.2.0
 
 The release of page betas 2.9.8b1-b3 and firmware betas 2.2.0b1-b4. Page 2.9.8 works with older firmware too: with

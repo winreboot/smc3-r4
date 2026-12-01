@@ -422,6 +422,27 @@ try:
             check(get(base15, "/data?since=0")["fw"] == "1.9.8", "the firmware version stays 1.9.8 across the switches")
             br.terminate()
 
+    # 16. quiet hold (page 2.9.9, firmware 2.2.1)
+    sim16, scope16, base16 = start(4741, 8741, "--fw224", "--fw221")
+    procs += [sim16, scope16]
+    q = get(base16, "/board/quiet")
+    check(q["supported"] and q["known"] and q["on"] and q["level"] == 2, f"firmware 2.2.1: quiet hold is on, medium, as it comes {q}")
+    r = post(base16, "/board/quiet", {"level": 3})
+    q = get(base16, "/board/quiet")
+    check(r["ok"] and r["what"] == "strong" and q["on"] and q["level"] == 3, "Strong: the board confirms it")
+    r = post(base16, "/board/quiet", {"level": 0})
+    q = get(base16, "/board/quiet")
+    check(r["ok"] and r["what"] == "off" and q["known"] and not q["on"], "Off: the board confirms it")
+    r = post(base16, "/board/quiet", {"level": 1})
+    check(r["ok"] and get(base16, "/board/quiet")["level"] == 1, "Soft: on again")
+    sim17, scope17, base17 = start(4742, 8742, "--fw224", "--fw2200")
+    procs += [sim17, scope17]
+    q = get(base17, "/board/quiet")
+    r = post(base17, "/board/quiet", {"level": 2})
+    check(not q["supported"] and not q["known"] and not r["ok"] and "2.2.1" in r["error"], "firmware 2.2.0: the card says 2.2.1 is needed")
+    for p in (sim16, scope16, sim17, scope17):
+        p.terminate()
+
     # 13. updates from GitHub (page 2.7), against a stand-in for GitHub's API
     for p in procs:
         p.terminate()

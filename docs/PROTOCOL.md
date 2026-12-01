@@ -53,6 +53,8 @@ are two separate bytes. The same commands work over USB (SimHub, SMC3Utils) and 
 | `[kZR]` | 2.0 | The page only: restart the board, as its RESET button does - the motors are switched off first and the page's connection closed. Refused while SimHub is sending positions (the last one less than 10 s ago) and during a firmware update. |
 | `[kPm]` | 2.1.1 | Park mode for the motors in m (bits 0-2; 0 = off) for the next 3 s - the page repeats it every second while it parks the seat or sets the park position, and it lapses 3 s after the last one. Those motors' limits become the SMC3 cutoff, 8 counts in from it: they may go past their Clip window, travel limits and end stops. SMC3's PWMrev push back into the Clip window is left out for them and the tilt limits wait (1.5 s after it ends). The diagnostics frame's seat flags say when it is on (bit 5). |
 | `[rdj]` | 2.1.1 | The page only (WiFi, or USB in page mode): one "SM3I" frame (below) - the motion sensor link as the board sees it. |
+| `[n a b]` | 2.2.1 | Quiet hold, saved at once (EEPROM 212-214): a = 0 off, 1 on; b = level 1 soft, 2 medium, 3 strong (0 = keep the level). It calms the hold only while a motor's target has stood still (within 2 counts) for 0.2 s: a two-edge dead zone (in at the dead zone or 1 count, out b counts further, on the position averaged over 4 ms), PWMmin fading in over 2b counts, the drive low-passed (640 / 210 / 90 Hz). The servo build stores it and does nothing with it. |
+| `[rdn]` | 2.2.1 | Read quiet hold: `[n a b]` - on (the servo build: 0), level. |
 | `[kDn]` | 2.2.0 | The page only, with all three motors switched off, not while SimHub sends positions or during an update: the motor driver type. n = 0 IBT-2 / BTS7960 (RPWM on D2 / D4 / D6, LPWM on D9 / D10 / D11, R_EN + L_EN on D3 / D5 / D7 - what `MODE2` builds), 1 PWM + direction (DIR or INA on D2 / D4 / D6, PWM on D9 / D10 / D11, INB on D3 / D5 / D7 - what `MODE1` builds). Saved at once (EEPROM 110-111); a board never told runs what it was built for. `[rd!]` bit1 says which type runs. |
 | `[kf=]` f = 83, 84, 86 | 2.2.0 (servo build) | Servo settings, saved at once: 83 = pulses for the full 0-1023 travel, 84 = acceleration in 1000 pulses/s², 86 = flags (bit0 home switches on A0-A2, bit1 servo-on active LOW, bits 2-4 reverse motor 1-3, bit5 emergency-stop contact on A3). |
 | `[kG1]` | 2.2.0 (servo build) | The page only, with every motor off and SimHub quiet: release the servos and home again. |
@@ -348,6 +350,16 @@ Written by `[kD n]`.
 Written after the board has joined the network with the name and password compiled into the sketch, if they differ
 from what is stored. A build that has the placeholders (`YourNetworkName`), or whose details don't work, joins with
 the stored ones. The diagnostics frame copies EEPROM 0-71 only, so the password never leaves the board.
+
+### EEPROM 212-214 (firmware 2.2.1): quiet hold
+
+| Address | Content |
+|---|---|
+| 212 | 0x9C = valid (otherwise on, medium) |
+| 213 | 0 = off, 1 = on |
+| 214 | Level: 1 soft, 2 medium, 3 strong |
+
+Written by `[n a b]`.
 
 ### EEPROM 220-225 (servo build 2.2.0): servo settings
 

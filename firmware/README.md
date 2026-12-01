@@ -60,6 +60,10 @@ What the R4 hardware adds:
 - **Fan control for the Motion Shield** (2.2.0), a controller board in the works: the shield's 4-pin fan run from
   the board's temperature (modes and the curve set in the page's Settings, Fan). A board without the shield never
   talks on A4 / A5.
+- **Quiet hold** (2.2.1): DC motors that ring and scrape while the seat stands still. Once a motor's target has
+  stood still for 0.2 s the hold gets a two-edge dead zone, PWMmin fades in and the drive is smoothed; when the
+  target moves, the motor drives as always. On (Medium) as it comes; the page's Settings, Quiet hold: Off / Soft /
+  Medium / Strong.
 
 ### Flashing
 
@@ -191,6 +195,7 @@ lapses by itself after 3 s if the page goes away). The commands are in [docs/PRO
 
 | Version | Change |
 |---|---|
+| 2.2.1 | **Quiet hold** (`[n on level]`, `[rdn]`, EEPROM 212-214): while a motor's target stands still (within 2 counts for 0.2 s) a two-edge dead zone, PWMmin fading in and a smoothed drive take the ringing out of the hold; gone within one control tick when the target moves. On, medium, by default; off = 2.2.0's hold. Not in the servo build. |
 | 2.2.0 | The release of 2.2.0b1-b4. **Park on the board** (`[kb n]`, `[kbP]` `[kbU]` `[kbS]`, `[rdk]` "SM3K", EEPROM 230-243): on its own when SimHub sends no motion (10 s - 60 min, off unless set; with it on the board starts parked at power-up), from a park button on D8 and its light on D12, or from the page; it rises evenly when SimHub moves; diagnostics reason 9 for a motor the board parked. **Coming back from the end stops**: the creep-back exemption also for a motor switched on less than 24 counts inside an end stop, and it ends after 0.25 s 16 counts inside (not at the first such reading). **The motor driver type as a setting** (`[kD n]`, EEPROM 110-111). **The servo build** (`SERVO_STEPDIR 1`: pulses from a 40 kHz interrupt, homing, `[kG1]`, `[rdq]` `[rdp]` `[rdg]` `[rdh]`, EEPROM 220-225). **The Motion Shield's fan** (EMC2301 and the board's NTC on I2C, `[kv n]`, `[rdv]` "SM3V", EEPROM 250-265). `FW_CAPS` `drvsel1`, `boardpark1`, `fan1` (servo build `servo1`). Protocol for SimHub and SMC3Utils unchanged. |
 | 2.1.1 | Park mode (`[kP m]`): the page may take motors past their travel limits, Clip and end stops to park the seat. A motor resting past its end stop creeps back when switched on (also with the soft start off), with up to PWMrev's drive while it lags. The board keeps the motion sensor while Use the sensor is ticked and reports its link (`[rdj]`, "SM3I"). |
 | 2.1 | Games on the LED matrix while idle (ping pong, brick breaker, missile defense, snake, meteor dodge). |
